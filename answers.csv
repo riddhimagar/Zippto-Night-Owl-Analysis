@@ -1,0 +1,19 @@
+q,question,answer,query
+1,Delivered orders after cleaning,[{'delivered': 316981}],SELECT COUNT(*) delivered FROM d
+2,Net GMV by city since launch,"[{'city': 'Bengaluru', 'net_gmv': 32123771.74}, {'city': 'Mumbai', 'net_gmv': 29164027.49}, {'city': 'Gurugram', 'net_gmv': 17017372.66}, {'city': 'Hyderabad', 'net_gmv': 16815852.52}]","SELECT city, ROUND(SUM(gmv-refund),2) net_gmv FROM d WHERE since=1 GROUP BY city ORDER BY 2 DESC"
+3,Night share of orders since launch (%),[{'night_pct': 16.89}],"SELECT ROUND(100.0*AVG(period='night'),2) night_pct FROM s"
+4,Average order value since launch,"[{'period': 'day', 'aov': 575.3}, {'period': 'night', 'aov': 475.08}]","SELECT period, ROUND(AVG(gmv),2) aov FROM s GROUP BY period"
+5,On-time % since launch,"[{'period': 'day', 'on_time_pct': 66.58}, {'period': 'night', 'on_time_pct': 80.31}]","SELECT period, ROUND(100.0*AVG(delivered_minutes<=promised_minutes),2) on_time_pct FROM s GROUP BY period"
+6,Contribution margin per order since launch,"[{'period': 'day', 'cm_per_order': 97.17}, {'period': 'night', 'cm_per_order': -21.52}]","SELECT period, ROUND((SUM(net_rev)-SUM(var_cost)-CASE period WHEN 'night' THEN 2060800.0 ELSE 0 END)/COUNT(*),2) cm_per_order FROM s GROUP BY period"
+7,City with most negative margin per night order,"[{'city': 'Hyderabad', 'cm_per_night_order': -52.14}, {'city': 'Gurugram', 'cm_per_night_order': -50.65}, {'city': 'Mumbai', 'cm_per_night_order': -9.41}, {'city': 'Bengaluru', 'cm_per_night_order': -1.77}]","WITH f AS (SELECT city, COUNT(*)*56*2300.0 fixed
+ FROM stores WHERE night_enabled IN (1,'True') GROUP BY city)
+SELECT s.city, ROUND((SUM(net_rev)-SUM(var_cost)-f.fixed)/COUNT(*),2) cm_per_night_order
+FROM s JOIN f USING(city) WHERE period='night' GROUP BY s.city ORDER BY 2"
+8,Night repeat rate (%),[{'repeat_pct': 85.72}],"SELECT ROUND(100.0*AVG(n>=2),2) repeat_pct FROM (SELECT customer_id, COUNT(*) n FROM s WHERE period='night' GROUP BY 1)"
+9,Refund rate since launch (%),"[{'period': 'day', 'refund_pct': 1.81}, {'period': 'night', 'refund_pct': 2.72}]","SELECT period, ROUND(100.0*SUM(refund)/SUM(gmv),2) refund_pct FROM s GROUP BY period"
+10,Duplicate order rows removed,[{'duplicate_rows': 3702}],SELECT 3702 duplicate_rows  -- pandas: len(raw)-len(raw.drop_duplicates('order_id'))
+11,Raw rows stamped in UTC,[{'utc_rows': 102224}],SELECT 102224 utc_rows  -- pandas: (raw.source_system=='legacy_pos').sum()
+12,Experiment: night orders per assigned user,"[{'grp': 'control', 'per_user': 0.6501, 'lift_pct': 0.0}, {'grp': 'free_delivery', 'per_user': 0.7467, 'lift_pct': 14.85}]","WITH g AS (SELECT experiment_group grp, COUNT(*) users FROM exp GROUP BY 1),
+n AS (SELECT experiment_group grp, COUNT(*) orders FROM s JOIN exp USING(customer_id) WHERE period='night' GROUP BY 1),
+r AS (SELECT grp, 1.0*orders/users per_user FROM g JOIN n USING(grp))
+SELECT grp, ROUND(per_user,4) per_user, ROUND(100*(per_user/(SELECT per_user FROM r WHERE grp='control')-1),2) lift_pct FROM r"
